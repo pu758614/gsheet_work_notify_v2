@@ -1,9 +1,16 @@
 import datetime
 import json
+import re
 import pygsheets
 import tempfile
 from django.conf import settings
 from example.conf import field_code_conf
+
+
+def split_names(cell):
+    """拆開同一格的多個人名，支援 . , ， 、 / | 和換行，可混用"""
+    return [name.strip() for name in re.split(r'[.,，、/|\r\n]', cell)
+            if name.strip()]
 
 
 class googleSheet:
@@ -138,22 +145,7 @@ class googleSheet:
             if (is_over == -1):
                 continue
             for index, row_data in enumerate(row):
-                # 處理多人服事，支援「.」、「,」和換行符號分隔
-                cell_names = [row_data]  # 預設單人
-                # 先將換行符號轉換為統一分隔符
-                row_data_processed = row_data.replace(
-                    '\n', '|').replace('\r', '')
-                # 支援多種分隔符
-                if '.' in row_data_processed:
-                    cell_names = row_data_processed.split('.')
-                elif ',' in row_data_processed:
-                    cell_names = row_data_processed.split(',')
-                elif '|' in row_data_processed:
-                    cell_names = row_data_processed.split('|')
-
-                # 去除空白並檢查是否有符合的名字
-                cell_names = [name.strip()
-                              for name in cell_names if name.strip()]
+                cell_names = split_names(row_data)
 
                 # 檢查是否有任何名字在 name_list 中
                 if any(name in name_list for name in cell_names):

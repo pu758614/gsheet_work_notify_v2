@@ -3,7 +3,7 @@ import json
 import openai
 import pygsheets
 from django.conf import settings
-from example.sheet_lib import googleSheet
+from example.sheet_lib import googleSheet, split_names
 import datetime
 
 
@@ -218,12 +218,7 @@ class GptLib:
                 relevant_services = []
                 for service in service_entry["services"]:
                     # 將服事人員欄位依分隔符號拆開，逐一精確比對
-                    import re
-                    persons_in_cell = set(
-                        re.split(r'[.、,，/]', service["person"]))
-                    # 去除空白
-                    persons_in_cell = {p.strip()
-                                       for p in persons_in_cell if p.strip()}
+                    persons_in_cell = set(split_names(service["person"]))
                     # 精確比對：使用者名稱必須完全匹配其中一個人名
                     if service_names & persons_in_cell:
                         relevant_services.append(service)

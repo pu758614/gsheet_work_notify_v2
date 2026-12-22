@@ -1,7 +1,7 @@
 import datetime
 import time
 from example.line_lib import lineLib
-from example.sheet_lib import googleSheet
+from example.sheet_lib import googleSheet, split_names
 
 from example.conf import field_code_conf
 
@@ -73,22 +73,7 @@ def daily_notify():
         has_offering_note = '收奉獻' in note_text
 
         for index, row_data in enumerate(row):
-            # 處理多人服事，支援「.」、「,」和換行符號分隔
-            names = [row_data]  # 預設單人
-            # 先將換行符號轉換為統一分隔符
-            row_data = row_data.replace('\n', '|').replace('\r', '')
-            # 支援多種分隔符
-            if '.' in row_data:
-                names = row_data.split('.')
-            elif ',' in row_data:
-                names = row_data.split(',')
-            elif '|' in row_data:
-                names = row_data.split('|')
-
-            for name in names:
-                name = name.strip()  # 去除可能的空白
-                if not name:  # 跳過空字串
-                    continue
+            for name in split_names(row_data):
                 if (name in user_list):
                     user_data = user_list[name]
                     field_code = chr(65+index)
@@ -154,22 +139,7 @@ def daily_notify_test():
         has_offering_note = '收奉獻' in note_text
 
         for index, row_data in enumerate(row):
-            # 處理多人服事，支援「.」、「,」和換行符號分隔
-            names = [row_data]  # 預設單人
-            # 先將換行符號轉換為統一分隔符
-            row_data = row_data.replace('\n', '|').replace('\r', '')
-            # 支援多種分隔符
-            if '.' in row_data:
-                names = row_data.split('.')
-            elif ',' in row_data:
-                names = row_data.split(',')
-            elif '|' in row_data:
-                names = row_data.split('|')
-
-            for name in names:
-                name = name.strip()  # 去除可能的空白
-                if not name:  # 跳過空字串
-                    continue
+            for name in split_names(row_data):
                 if (name in user_list):
                     user_data = user_list[name]
                     field_code = chr(65+index)
