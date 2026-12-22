@@ -93,7 +93,8 @@ class googleSheet:
 
     def add_user(self, user_id, user_name):
 
-        data = [user_id, user_name, user_name, 4]
+        # 服事表名稱先留空，等使用者回覆後再由 set_user_work_names 填入
+        data = [user_id, user_name, '', 4]
         self.insert_sheet(data)
 
     def set_user_notify_day(self, user_id, day):
@@ -103,6 +104,34 @@ class googleSheet:
             if (row[0] == user_id):
                 self.update_sheet(f"D{index+1}", day)
                 break
+
+    def set_user_work_names(self, user_id, name_list):
+        data = self.read_sheet_all()
+        for index, row in enumerate(data):
+            if (row[0] == user_id):
+                self.update_sheet(f"C{index+1}", '.'.join(name_list))
+                break
+
+    def getAllServiceNames(self):
+        """取得今年與明年 (若已建立) 服事表上出現過的所有人名"""
+        this_year = datetime.date.today().year
+        names = set()
+        for year in (this_year, this_year + 1):
+            self.sheet_title = str(year)
+            try:
+                data_list = self.read_sheet_all()
+            except pygsheets.WorksheetNotFound:
+                if year == this_year:
+                    raise
+                continue
+            for row in data_list:
+                if (not self.is_date(row[0])):
+                    continue
+                for index, cell in enumerate(row):
+                    field_name = field_code_conf.get(chr(65+index))
+                    if field_name and field_name != '備註':
+                        names.update(split_names(cell))
+        return names
 
     def getWorkNames(self, user_id):
         data = self.read_sheet_all()
@@ -189,6 +218,7 @@ class googleSheet:
                 user_info = {
                     'user_id': row[0],
                     'user_name': row[1],
+                    'work_names': split_names(row[2]),
                     'notify_day': int(row[3])
                 }
                 break

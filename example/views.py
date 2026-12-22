@@ -12,6 +12,7 @@ from example.line_lib import lineLib
 from example.sheet_lib import googleSheet
 from example.gpt_lib import GptLib
 from example import daily_notify_lib
+from example import work_name_lib
 from icalendar import Calendar, Event
 from django.utils import timezone
 import time
@@ -43,7 +44,7 @@ def lineCallback(request):
     if (check_result == False):
         google_sheet_lib.add_user(data['user_id'], data['user_name'])
         send_msg_list.append(
-            f"{data['user_name']} ~ 平安！ 我是您的服事提醒小天使，我會每週提醒您當週的服事！\n但請注意，有時候我的資訊會錯誤或是睡過頭忘記了{line_lib.emoji('100095')}，\n所以還是請您以教會週報、群組服事表為主呦！\n\n請待管理員協助設定帳號，設定完成後才會有正常的通知喔！{line_lib.emoji('10008D')}")
+            f"{data['user_name']} ~ 平安！ 我是您的服事提醒小天使，我會每週提醒您當週的服事！\n但請注意，有時候我的資訊會錯誤或是睡過頭忘記了{line_lib.emoji('100095')}，\n所以還是請您以教會週報、群組服事表為主呦！\n\n{work_name_lib.ASK_MSG}")
         line_lib.replySendMessage(data['reply_token'], send_msg_list)
         return HttpResponse()
 
@@ -73,7 +74,19 @@ def lineCallback(request):
     }
     send_msg = ''
     log_type = 'echo'
-    if (msg in set_conf):
+    # 還沒登記服事表名稱的使用者，除了「小天使」開頭的選單指令外，回覆都當作名稱
+    is_waiting_name = not user_info['work_names']
+    name_text = work_name_lib.parse_command(msg)
+    is_name_command = name_text is not None
+    if (not is_name_command and is_waiting_name and not msg.startswith('小天使')):
+        name_text = msg
+
+    if (name_text is not None):
+        log_type = 'set_work_name'
+        send_msg = work_name_lib.register(
+            data['user_id'], name_text, force=is_name_command)
+        is_waiting_name = False  # 回覆中已包含登記結果，不用再附加提醒
+    elif (msg in set_conf):
         notify_day = set_conf[msg]
         google_sheet_lib.set_user_notify_day(data['user_id'], notify_day)
         if (notify_day != 0):
@@ -111,6 +124,7 @@ def lineCallback(request):
             send_msg += f"目前您已經關閉提醒囉！"
         else:
             send_msg += f"目前您的通知日是星期{day_conf[user_info['notify_day']]}喔！"
+        send_msg += f"\n\n{work_name_lib.CHANGE_HINT}"
     # 處理自然語言查詢 - 如果訊息以「小天使」開頭但不是上述預設命令，則視為 GPT 查詢
     else:
         # 創建 GPT 庫實例
@@ -127,6 +141,9 @@ def lineCallback(request):
         # AI警語
         send_msg += "\n\n提醒：以上內容由AI回覆，僅供參考，請自行判斷其正確性。"
         log_type = 'echo_gpt'
+
+    if (is_waiting_name):
+        send_msg += f"\n\n您還沒有登記服事表名稱，所以我還查不到您的服事。\n{work_name_lib.ASK_MSG}"
 
     if (send_msg != ''):
         send_msg_list.append(send_msg)
