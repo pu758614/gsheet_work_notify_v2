@@ -1,5 +1,5 @@
 # example/views.py
-from datetime import datetime
+from datetime import datetime, time as dt_time
 from django.http import HttpResponse
 from rest_framework.decorators import api_view
 from django.conf import settings
@@ -15,6 +15,14 @@ from example import daily_notify_lib
 from icalendar import Calendar, Event
 from django.utils import timezone
 import time
+
+
+def format_work_date(work_date):
+    """今年的日期顯示 m/d，其他年份加上年份避免混淆"""
+    text = f"{work_date.month}/{work_date.day}"
+    if work_date.year != datetime.now().year:
+        text = f"{work_date.year}/{text}"
+    return text
 
 
 @api_view(["GET"])
@@ -75,24 +83,21 @@ def lineCallback(request):
         # line_lib.replySendMessage(data['reply_token'],[send_msg])
     elif (msg == '小天使, 請問我接下來服事有哪些?'):
 
-        now_year = datetime.now().strftime('%Y')
         user_work_name_list = googleSheet('user').getWorkNames(data['user_id'])
 
-        work_list = googleSheet(now_year).getNextWorks(user_work_name_list)
-        if (work_list != {}):
+        work_list = googleSheet('user').getUpcomingWorks(user_work_name_list)
+        if (work_list):
             send_msg = '您接下來的服事有：\n'
-            for work_date in work_list:
-                work_name_list = work_list[work_date]
+            for work_date, work_name_list in work_list:
                 work_name_str = '、'.join(work_name_list)
-                send_msg += f"{work_date} {work_name_str}\n"
+                send_msg += f"{format_work_date(work_date)} {work_name_str}\n"
             send_msg += "\n請您預備心服事呦。"+line_lib.emoji("10008D")
         else:
             send_msg = f'您接下來暫時沒有其他服事呦！'+line_lib.emoji("10008E")
     elif (msg == '小天使, 我要把接下來的服事加入行事曆！'):
         # 檢查是否有接下來的服事
-        now_year = datetime.now().strftime('%Y')
         user_work_name_list = googleSheet('user').getWorkNames(data['user_id'])
-        work_list = googleSheet(now_year).getNextWorks(user_work_name_list)
+        work_list = googleSheet('user').getUpcomingWorks(user_work_name_list)
 
         if not work_list or len(work_list) == 0:
             send_msg = f'您接下來暫時沒有其他服事呦！'+line_lib.emoji("10008E")
@@ -155,9 +160,8 @@ def export_ics(request):
     # 取得使用者的服事名稱列表
     user_work_name_list = google_sheet_lib.getWorkNames(user_id)
 
-    # 取得今年的服事列表
-    now_year = datetime.now().strftime('%Y')
-    work_list = googleSheet(now_year).getNextWorks(user_work_name_list)
+    # 取得接下來的服事列表 (包含明年)
+    work_list = googleSheet('user').getUpcomingWorks(user_work_name_list)
 
     # 檢查是否有服事
     if not work_list or len(work_list) == 0:
@@ -171,14 +175,12 @@ def export_ics(request):
     cal.add('x-wr-timezone', 'Asia/Taipei')
 
     # 為每個服事建立事件
-    for work_date_str, work_names in work_list.items():
-        # 將日期字串轉換為完整日期 (加上年份)
-        full_date_str = f"{now_year}/{work_date_str}"
-        work_date = datetime.strptime(full_date_str, '%Y/%m/%d')
+    for work_date, work_names in work_list:
+        work_date_str = format_work_date(work_date)
 
         # 設定時間為下午 5 點到 6 點
-        start_time = work_date.replace(hour=17, minute=0, second=0)
-        end_time = work_date.replace(hour=18, minute=0, second=0)
+        start_time = datetime.combine(work_date, dt_time(17, 0))
+        end_time = datetime.combine(work_date, dt_time(18, 0))
 
         # 將同一天的所有服事合併成一個事件
         work_names_str = '、'.join(work_names)

@@ -124,10 +124,11 @@ class googleSheet:
         except ValueError:
             return False
 
-    def getNextWorks(self, name_list):
+    def getNextWorks(self, name_list, from_date=None):
+        """取得此年度工作表中 from_date (mm/dd，預設今天) 起的服事"""
         data_list = self.read_sheet_all()
         work_date_list = {}
-        now_date = datetime.datetime.now().strftime('%m/%d')
+        now_date = from_date or datetime.datetime.now().strftime('%m/%d')
 
         for row in data_list:
             work_date = row[0]
@@ -164,6 +165,29 @@ class googleSheet:
                     work_name = field_code_conf[field_code]
                     work_date_list[work_date].append(work_name)
         return work_date_list
+
+    def getUpcomingWorks(self, name_list):
+        """
+        取得今天起的所有服事，包含明年 (若明年的工作表已建立)
+        回傳 [(日期 datetime.date, 服事名稱 list), ...]
+        """
+        today = datetime.date.today()
+        upcoming = []
+        for year, from_date in [(today.year, today.strftime('%m/%d')),
+                                (today.year + 1, '01/01')]:
+            self.sheet_title = str(year)
+            try:
+                works = self.getNextWorks(name_list, from_date)
+            except pygsheets.WorksheetNotFound:
+                # 明年的工作表可能還沒建立，今年的則一定要有
+                if year == today.year:
+                    raise
+                continue
+            for work_date, work_names in works.items():
+                month, day = work_date.split('/')
+                upcoming.append(
+                    (datetime.date(year, int(month), int(day)), work_names))
+        return upcoming
 
     def get_user_info(self, user_id):
         data = self.read_sheet_all()

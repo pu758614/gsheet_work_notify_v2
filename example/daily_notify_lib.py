@@ -40,16 +40,18 @@ def getToDayNotifyUser():
 
 
 def daily_notify():
-    now_year = datetime.datetime.now().strftime('%Y')
-    next_saturday = (datetime.datetime.now() + datetime.timedelta(days=(5 -
-                     datetime.datetime.now().weekday()) % 7)).strftime('%m/%d')
+    now = datetime.datetime.now()
+    next_saturday_date = now + datetime.timedelta(days=(5 - now.weekday()) % 7)
+    # 年度以週六當天為準，避免年底提醒隔年服事時讀到舊年度的工作表
+    sheet_year = next_saturday_date.strftime('%Y')
+    next_saturday = next_saturday_date.strftime('%m/%d')
     user_list = getToDayNotifyUser()
     # 如果開頭是0，去掉0
     if next_saturday[0] == '0':
         next_saturday = next_saturday[1:]
     # 把日的數字0去掉 ex:3/02 -> 3/2
     next_saturday = next_saturday.replace('/0', '/')
-    google_sheet_lib = googleSheet(now_year)
+    google_sheet_lib = googleSheet(sheet_year)
     data_list = google_sheet_lib.read_sheet_all()
     note_col_idx = get_column_index_from_field_conf('備註')
     collect_offering_role_col_idx_set = set(
@@ -119,16 +121,18 @@ def daily_notify():
 
 
 def daily_notify_test():
-    now_year = datetime.datetime.now().strftime('%Y')
-    next_saturday = (datetime.datetime.now() + datetime.timedelta(days=(5 -
-                     datetime.datetime.now().weekday()) % 7)).strftime('%m/%d')
+    now = datetime.datetime.now()
+    next_saturday_date = now + datetime.timedelta(days=(5 - now.weekday()) % 7)
+    # 年度以週六當天為準，避免年底提醒隔年服事時讀到舊年度的工作表
+    sheet_year = next_saturday_date.strftime('%Y')
+    next_saturday = next_saturday_date.strftime('%m/%d')
     user_list = getToDayNotifyUser()
     # 如果開頭是0，去掉0
     if next_saturday[0] == '0':
         next_saturday = next_saturday[1:]
     # 把日的數字0去掉 ex:3/02 -> 3/2
     next_saturday = next_saturday.replace('/0', '/')
-    google_sheet_lib = googleSheet(now_year)
+    google_sheet_lib = googleSheet(sheet_year)
     data_list = google_sheet_lib.read_sheet_all()
     note_col_idx = get_column_index_from_field_conf('備註')
     collect_offering_role_col_idx_set = set(

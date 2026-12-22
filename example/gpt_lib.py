@@ -1,6 +1,7 @@
 import os
 import json
 import openai
+import pygsheets
 from django.conf import settings
 from example.sheet_lib import googleSheet
 import datetime
@@ -12,16 +13,22 @@ class GptLib:
         openai.api_key = settings.OPENAI_API_KEY
 
     def get_context_from_sheet(self):
-        """從 Google Sheet 獲取當前年份的服事資料和使用者資料，作為 GPT 的上下文"""
-        now_year = datetime.datetime.now().strftime('%Y')
+        """從 Google Sheet 獲取今年與明年的服事資料和使用者資料，作為 GPT 的上下文"""
+        now_year = datetime.datetime.now().year
         user_sheet = googleSheet('user')
-        year_sheet = googleSheet(now_year)
+        year_sheet = googleSheet(str(now_year))
 
         # 獲取所有使用者資料
         user_data = user_sheet.read_sheet_all()
 
-        # 獲取當前年份的服事資料
-        service_data = year_sheet.read_sheet_all()
+        # 獲取今年的服事資料，以及明年的 (若工作表已建立)
+        service_data = [(now_year, row) for row in year_sheet.read_sheet_all()]
+        try:
+            year_sheet.sheet_title = str(now_year + 1)
+            service_data += [(now_year + 1, row)
+                             for row in year_sheet.read_sheet_all()]
+        except pygsheets.WorksheetNotFound:
+            pass
 
         # 整理資料為適合 GPT 的格式
         context = {
@@ -42,14 +49,14 @@ class GptLib:
 
         # 處理服事資料
         from example.conf import field_code_conf
-        for row in service_data:
+        for year, row in service_data:
             if len(row) > 0:
                 service_date = row[0]
                 if not self._is_date(service_date):
                     continue
 
                 service_info = {
-                    "date": service_date,
+                    "date": f"{year}/{service_date}",
                     "services": []
                 }
 
@@ -74,6 +81,10 @@ class GptLib:
             return True
         except ValueError:
             return False
+
+    def _date_sort_key(self, service_entry):
+        """依實際日期排序 (字串排序會讓 1/10 排在 1/3 前面)"""
+        return tuple(int(part) for part in service_entry["date"].split('/'))
 
     def query_gpt(self, user_message, user_id=None, user_name=None):
         """查詢 GPT 並獲取回應"""
@@ -111,7 +122,7 @@ class GptLib:
 **回答原則:**
 - 優先使用「個人專屬資料」回答(如果有提供)
 - 若個人資料不足，再參考「完整服事表」
-- 日期格式為 mm/dd，請自動判斷年份(通常是今年或明年)
+- 資料的日期格式為 yyyy/mm/dd；若發問者沒有說年份，請以今天之後最近的日期判斷是今年或明年
 - 回答要具體明確，包含日期和服事類型
 - 語氣友善專業
 - 不需要建議繼續問答
@@ -242,7 +253,7 @@ class GptLib:
 
         # 依日期排序
         services_by_date = sorted(
-            user_data["services"], key=lambda x: x["date"])
+            user_data["services"], key=self._date_sort_key)
 
         for service_entry in services_by_date:
             date = service_entry["date"]
@@ -260,7 +271,7 @@ class GptLib:
         formatted = "完整服事表（每一列代表一個日期，每個欄位列出負責人員）:\n\n"
 
         # 依日期排序
-        services_sorted = sorted(services_data, key=lambda x: x["date"])
+        services_sorted = sorted(services_data, key=self._date_sort_key)
 
         for service_entry in services_sorted:
             date = service_entry["date"]
